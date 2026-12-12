@@ -15,9 +15,9 @@ roles_list:
   - name: dwproton
     tag: dwp
 
-  # jank Programming Language- https://github.com/jank-lang/jank
-  - name: jank
-    tag: jank
+  # ClojureNative Programming Language - https://github.com/clojurenative/clojurenative
+  - name: clojurenative
+    tag: clojurenative
 
   # Neovim - https://github.com/neovim/neovim
   - name: neovim

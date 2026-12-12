@@ -1,0 +1,121 @@
+---
+- name: Install dependencies
+  community.general.pacman:
+    name:
+      - boost
+      - clang
+      - cmake
+      - entr
+      - gcc
+      - git
+      - git-lfs
+      - libedit
+      - libffi
+      - libxml2
+      - make
+      - ninja
+      - pkg-config
+      - python3
+    state: latest
+  become: true
+
+- name: Set directory facts
+  ansible.builtin.set_fact:
+    clojurenative_dirs:
+      root: "{{ user_data_dir }}/clojurenative"
+      working: "{{ user_data_dir }}/clojurenative/compiler+runtime"
+      build: "{{ user_data_dir }}/clojurenative/compiler+runtime/build"
+      llvm: "{{ user_data_dir }}/clojurenative/compiler+runtime/build/llvm-install/usr/local/bin"
+
+- name: Set configuration options
+  ansible.builtin.set_fact:
+    clojurenative_config:
+      cc: "{{ clojurenative_dirs.llvm }}/clang"
+      cxx: "{{ clojurenative_dirs.llvm }}/clang++"
+      # Upstream CMake option still uses the legacy `jank_` prefix during rename WIP
+      opts: "-GNinja -DCMAKE_BUILD_TYPE=Release -Djank_local_clang=on"
+
+- name: Clean repo
+  ansible.builtin.file:
+    dest: "{{ clojurenative_dirs.root }}"
+    state: absent
+  when: "'clean' in ansible_run_tags"
+
+- name: Clone repo
+  ansible.builtin.git:
+    repo: "https://github.com/clojurenative/clojurenative"
+    dest: "{{ clojurenative_dirs.root }}"
+    version: main
+    depth: 1
+    recursive: false
+    force: true
+  register: clojurenative_clone
+
+- name: Update submodules # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "git submodule update --init --recursive --recommend-shallow --depth 1 --jobs {{ nproc // 2 }}"
+    chdir: "{{ clojurenative_dirs.root }}"
+  register: clojurenative_submodule
+  changed_when: false
+
+- name: Check for local LLVM install
+  ansible.builtin.stat:
+    path: "{{ clojurenative_dirs.llvm }}"
+  register: clojurenative_llvm
+
+- name: Clean build directory
+  ansible.builtin.file:
+    path: "{{ clojurenative_dirs.build }}"
+    state: absent
+  when:
+    - clojurenative_submodule.stdout != ""
+    - clojurenative_llvm.stat.exists
+
+- name: Create build directory
+  ansible.builtin.file:
+    dest: "{{ clojurenative_dirs.build }}"
+    state: directory
+    mode: "0755"
+
+- name: Build clang/LLVM
+  ansible.builtin.command:
+    cmd: "./bin/build-clang"
+    chdir: "{{ clojurenative_dirs.working }}"
+  environment:
+    CC: clang
+    CXX: clang++
+  when: clojurenative_submodule.stdout != "" or not clojurenative_llvm.stat.exists
+  changed_when: true
+
+- name: Configure and build ClojureNative
+  environment:
+    CC: "{{ clojurenative_config.cc }}"
+    CXX: "{{ clojurenative_config.cxx }}"
+  block:
+    - name: Configure Release Build
+      ansible.builtin.command:
+        cmd: "./bin/configure {{ clojurenative_config.opts }}"
+        chdir: "{{ clojurenative_dirs.working }}"
+      changed_when: true
+      register: clojurenative_configure_status
+
+    - name: Build ClojureNative
+      ansible.builtin.command:
+        cmd: "./bin/compile"
+        chdir: "{{ clojurenative_dirs.working }}"
+      when:
+        - clojurenative_configure_status is not skipped
+        - clojurenative_configure_status is not failed
+      changed_when: true
+      register: clojurenative_build_status
+
+# Upstream executable is still named `jank` while the rename is WIP
+- name: Symlink ClojureNative
+  ansible.builtin.file:
+    src: "{{ clojurenative_dirs.build }}/jank"
+    dest: "{{ user_dir }}/.local/bin/jank"
+    state: link
+    force: true
+  when:
+    - clojurenative_build_status is not skipped
+    - clojurenative_build_status is success
