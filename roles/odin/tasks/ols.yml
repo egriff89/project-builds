@@ -7,8 +7,33 @@
     version: master
     depth: 1
     force: true
-  notify:
-    - Build OLS
-    - Symlink OLS
-    - Build odinfmt
-    - Symlink odinfmt
+  register: odin_ols_clone
+
+- name: Build OLS and odinfmt
+  when: odin_ols_clone.changed  # noqa: no-handler
+  block:
+    - name: Build OLS
+      ansible.builtin.command:
+        chdir: "{{ user_data_dir }}/ols"
+        cmd: "./build.sh"
+      changed_when: false
+
+    - name: Symlink OLS
+      ansible.builtin.file:
+        src: "{{ user_data_dir }}/ols/ols"
+        path: "{{ user_dir }}/.local/bin/ols"
+        state: link
+        force: true
+
+    - name: Build odinfmt
+      ansible.builtin.command:
+        chdir: "{{ user_data_dir }}/ols"
+        cmd: "./odinfmt.sh"
+      changed_when: false
+
+    - name: Symlink odinfmt
+      ansible.builtin.file:
+        src: "{{ user_data_dir }}/ols/odinfmt"
+        path: "{{ user_dir }}/.local/bin/odinfmt"
+        state: link
+        force: true

@@ -14,9 +14,24 @@
     version: master
     depth: 1
     force: true
-  notify:
-    - Build Odin
-    - Symlink Odin
+  register: odin_clone
+
+- name: Build and Symlink Odin
+  when: odin_clone.changed  # noqa: no-handler
+  block:
+    - name: Build Odin
+      community.general.make:
+        chdir: "{{ user_data_dir }}/Odin"
+        target: release-native
+      environment:
+        LLVM_CONFIG: llvm-config-22
+
+    - name: Symlink Odin
+      ansible.builtin.file:
+        src: "{{ user_data_dir }}/Odin/odin"
+        path: "{{ user_dir }}/.local/bin/odin"
+        state: link
+        force: true
 
 - name: LSP
   ansible.builtin.include_tasks: ols.yml
