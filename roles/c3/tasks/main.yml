@@ -9,14 +9,6 @@
     state: latest
   become: true
 
-- name: Set facts
-  ansible.builtin.set_fact:
-    c3_dir: "{{ user_project_dir }}/repos/c3c"
-    c3_build_dir: "{{ user_project_dir }}/repos/c3c/build"
-    c3_lsp_dir: "{{ user_project_dir }}/repos/c3-lsp"
-    c3_binary: "{{ user_dir }}/.local/bin/c3c"
-    c3_lsp_binary: "{{ user_dir }}/.local/bin/c3-lsp"
-
 - name: Uninstall
   ansible.builtin.include_tasks: uninstall.yml
   when: "'rm' in ansible_run_tags"
@@ -27,19 +19,19 @@
     - name: Clone the repo
       ansible.builtin.git:
         repo: "https://github.com/c3lang/c3c"
-        dest: "{{ c3_dir }}"
+        dest: "{{ c3_dirs.root }}"
         version: master
         depth: 1
         force: true
 
     - name: Check for build dir
       ansible.builtin.stat:
-        dest: "{{ c3_build_dir }}"
+        dest: "{{ c3_dirs.build }}"
       register: c3_build
 
     - name: Create build dir
       ansible.builtin.file:
-        dest: "{{ c3_build_dir }}"
+        dest: "{{ c3_dirs.build }}"
         state: directory
         mode: "0755"
       when: not c3_build.stat.exists
@@ -47,19 +39,19 @@
     - name: Configure CMake
       ansible.builtin.command:
         cmd: cmake -B build -S . -DC3_FETCH_LLVM=ON -DCMAKE_BUILD_TYPE=Release
-        chdir: "{{ c3_dir }}"
+        chdir: "{{ c3_dirs.root }}"
       changed_when: true
 
     - name: Build compiler
       community.general.make:
-        chdir: "{{ c3_build_dir }}"
+        chdir: "{{ c3_dirs.build }}"
         jobs: "{{ nproc // 2 }}"
         target: all
 
     - name: Symlink compiler
       ansible.builtin.file:
-        src: "{{ c3_build_dir }}/c3c"
-        dest: "{{ c3_binary }}"
+        src: "{{ c3_dirs.build }}/c3c"
+        dest: "{{ c3_binaries.compiler }}"
         state: link
         force: true
 
@@ -68,30 +60,30 @@
   block:
     - name: Verify compiler exists
       ansible.builtin.stat:
-        path: "{{ c3_binary }}"
-      register: c3_binary_stat
+        path: "{{ c3_binaries.compiler }}"
+      register: c3_binary
 
     - name: Clone repo
       ansible.builtin.git:
         repo: "https://github.com/tonis2/lsp"
-        dest: "{{ c3_lsp_dir }}"
+        dest: "{{ c3_dirs.lsp }}"
         version: main
         depth: 1
         force: true
       register: c3_lsp_clone
-      when: c3_binary_stat.stat.exists
+      when: c3_binary.stat.exists
 
     - name: Build LSP
       ansible.builtin.command:
-        cmd: "{{ c3_binary }} build lsp"
-        chdir: "{{ c3_lsp_dir }}"
+        cmd: "{{ c3_binaries.compiler }} build lsp"
+        chdir: "{{ c3_dirs.lsp }}"
       changed_when: true
-      when: c3_binary_stat.stat.exists
+      when: c3_binary.stat.exists
 
     - name: Symlink C3 LSP
       ansible.builtin.file:
-        dest: "{{ c3_lsp_binary }}"
-        src: "{{ c3_lsp_dir }}/build/lsp"
+        src: "{{ c3_dirs.lsp }}/build/lsp"
+        dest: "{{ c3_binaries.lsp }}"
         state: link
         force: true
-      when: c3_binary_stat.stat.exists
+      when: c3_binary.stat.exists

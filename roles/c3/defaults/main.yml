@@ -1,0 +1,9 @@
+---
+c3_dirs:
+  root: "{{ user_project_dir }}/repos/c3c"
+  build: "{{ user_project_dir }}/repos/c3c/build"
+  lsp: "{{ user_project_dir }}/repos/c3-lsp"
+
+c3_binaries:
+  compiler: "{{ user_dir }}/.local/bin/c3c"
+  lsp: "{{ user_dir }}/.local/bin/c3-lsp"

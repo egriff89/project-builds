@@ -1,20 +1,20 @@
 ---
 - name: Uninstall Compiler
   ansible.builtin.file:
-    path: "{{ c3_dir }}"
+    path: "{{ c3_dirs.root }}"
     state: absent
 
 - name: Remove compiler Symlink
   ansible.builtin.file:
-    path: "{{ c3_binary }}"
+    path: "{{ c3_binaries.compiler }}"
     state: absent
 
 - name: Uninstall LSP
   ansible.builtin.file:
-    path: "{{ c3_lsp_dir }}"
+    path: "{{ c3_dirs.lsp }}"
     state: absent
 
 - name: Remove LSP Symlink
   ansible.builtin.file:
-    path: "{{ c3_lsp_binary }}"
+    path: "{{ c3_binaries.lsp }}"
     state: absent
